@@ -1,0 +1,54 @@
+As discussed, I’m sharing the existing HMIS Workflow and Report documents for your reference.
+
+
+
+Please review the documents and prepare a step-by-step AI Integration Approach / Game Plan, assuming that you are responsible for integrating AI into this HMIS.
+
+Please cover the following areas:
+
+Existing HMIS Assessment – How you would understand the current workflows, modules, data, APIs, reports, business logic, and overall system architecture.
+
+
+Technology Migration – Your approach for migrating/rebuilding the HMIS using Python + PostgreSQL, while integrating AI into the new architecture. Please explain whether you would recommend an incremental migration or a complete rebuild and why.
+
+
+AI Use Cases & Priorities – Where AI can add practical value to the HMIS, the AI use cases/features you would recommend, and how you would prioritize them based on impact, complexity, feasibility, and clinical importance.
+
+
+Patient History Building & AI Agents – Your approach for developing specialty-wise AI agents that can use HMIS data to build, maintain, and summarize a patient's complete and structured medical history.
+
+
+Clinical AI – Your approach for Radiology, Laboratory interpretation, AI-assisted doctor consultation, clinical summaries, and other areas where AI can assist doctors and clinical teams.
+
+
+Discharge & Death Review – How AI can review the complete patient journey and support discharge review, death case review, clinical audits, operational audits, and identification of missing or inconsistent information.
+
+
+Architecture, Models & Infrastructure – Proposed overall architecture, AI/ML/LLM models, data requirements, APIs, AI services, database/vector database requirements, and other technical components.
+
+Please also propose the server/infrastructure requirements, including CPU, RAM, GPU/VRAM, storage, number of GPUs, database/application servers, and how the infrastructure can be scaled as the system grows.
+
+
+Security & Human Validation – Your approach to data privacy, security, access control, hallucination handling, AI reliability, auditability, and the doctor/human approval workflow for AI-generated clinical information.
+
+
+Cost & Performance – Your approach to LLM token optimization, model selection, infrastructure/API cost, response latency, caching, scalability, and keeping the overall AI solution cost-effective.
+
+
+Implementation Roadmap – Your proposed plan from Assessment → POC → Validation → Production → Scaling, including major phases, priorities, dependencies, and expected outcomes.
+
+
+Team & Resources Required – Please also mention what kind of team/resources you would need to execute this successfully, such as AI/ML, Python/backend, frontend, DevOps, database, QA, or clinical/domain support.
+
+Also mention which areas can be handled with the existing development/technical team, and where you would require additional specialized resources or support from our side.
+
+Required Support from Our Side – Please mention any data, system access, documentation, APIs, infrastructure access, sample/anonymized data, clinical inputs, doctor validation, or technical/domain support you would require from our side to execute the plan effectively.
+
+The objective is not to write code, but to understand your technical thinking, architecture decisions, priorities, resource requirements, and overall game plan for taking an existing HMIS towards an AI-enabled platform.
+
+
+
+You may include high-level architecture and workflow diagrams wherever useful to explain your approach.
+
+
+Please keep the approach practical and implementation-oriented, and clearly highlight what you would consider the initial priorities versus what can be taken up in later phases.

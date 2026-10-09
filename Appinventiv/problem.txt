@@ -1,0 +1,29 @@
+invoices = [
+    {"id": 1, "subtotal": 100, "tax": 18, "total": 118},
+    {"id": 2, "subtotal": 200, "tax": 36, "total": 236},
+    {"id": 3, "subtotal": 150, "tax": 27, "total": 1770},
+    {"id": 4, "subtotal": 500, "tax": None, "total": 590} 
+] 
+ # Return IDs of invoices whose values are invalid. # Treat missing values as invalid and require: # subtotal + tax == total 
+
+
+
+invoices = [
+    {"id": 1, "subtotal": 100, "tax": 18, "total": 118},
+    {"id": 2, "subtotal": 200, "tax": 36, "total": 236},
+    {"id": 3, "subtotal": 150, "tax": 27, "total": 1770},
+    {"id": 4, "subtotal": 500, "tax": None, "total": 590}
+]
+
+invalid_ids = []
+
+for invoice in invoices:
+    if (
+        invoice["subtotal"] is None
+        or invoice["tax"] is None
+        or invoice["total"] is None
+        or invoice["subtotal"] + invoice["tax"] != invoice["total"]
+    ):
+        invalid_ids.append(invoice["id"])
+
+print(invalid_ids)
