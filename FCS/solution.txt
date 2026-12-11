@@ -1,0 +1,179 @@
+AI Integration Game Plan for HMIS
+Prepared by Akshat Bhutra - Oct 2026
+Based on HMIS Workflow + Reports docs
+
+
+1. Existing HMIS Assessment & Architecture 
+---------------------------------------------------------------
+
+Core Operational Scope I saw: HMIS handles daily hospital work - OPD same-day visits and IPD multi-night admissions. Front Desk creates patient, Intern does history (15 min SLA), Vitals staff takes BP/pulse/SpO2, Doctor only one who gives final diagnosis, Lab does tests, Nurse handles bed transfer, Blocking Manager approves discharge.
+
+Functional Modules: Clinical records (vitals, medical history, prescriptions, test orders, diagnosis), operational handoffs (registration, bed allocation, ward transfers), revenue management (test, medicine, inpatient billing).
+
+Reporting Architecture: You have 12 reporting categories I counted from docs - OPD/IPD stats, departmental censuses, financial collections, delay/audit metrics, and 20 statutory medical registers like OT, Anaesthesia, Narcotic Drug register, USG & Doppler for PNDT etc. Under the hood it's object-oriented - base driver classes like BaseReport.php, ReportFactory mapping API Urls to report instances, and shared filter traits like AppointmentPatientCommonFilter.php. Each report has getColumns, getRows, getStats, generate. So all business logic is inside those reports.
+
+Interoperability: ABDM integration is there - ABHA 14 digit number, FHIR format via central ABDM gateway, HIP/HIU roles, consent based. Patient approves in ABHA app for past 3 months etc. Every consent logged.
+
+My assessment plan: Shadow each role, map who passes to whom, list all 97 API Urls (patient-details-reports, in-patient-death-report, blocking-delay-report etc), check ER diagram, data volume (OPD per day, IPD census), check slow reports.
+
+2. Technology Migration Strategy - PHP/Legacy to Python + PostgreSQL
+-------------------------------------------------------------------
+I recommend incremental Strangler Fig migration, not big-bang rewrite. Because hospital runs 24/7, cannot tolerate downtime.
+
+My execution pathway:
+- Step 1: Wrap legacy endpoints with API Gateway (Kong). Gateway decides to send request to old PHP or new Python.
+- Step 2: Migrate non-clinical modules first - like Front Office collection and billing reports (front-office-collection-report, medicine-collection-report). Low risk.
+- Step 3: Then progressively rebuild core clinical workflows - OPD/IPD journeys in Python FastAPI + PostgreSQL.
+- Database: Move tables to PostgreSQL, use JSONB for flexible clinical notes, dynamic form schemas, vitals telemetry, FHIR payloads. Postgres also has pgvector for AI search later.
+
+Why incremental? Safe rollback, staff can adapt slowly, statutory registers (OT Register etc) remain untouched initially.
+
+3. AI Use Cases & Prioritization Matrix
+--------------------------------------
+I am prioritizing based on impact, complexity, feasibility, clinical safety.
+
+Phase 1 - Immediate Impact / Low Clinical Risk (first 2-3 months):
+- Automated document extraction - external medical bills, insurance claims, lab reports PDFs - AI extracts data
+- Workflow bottleneck and delay auditing - monitor TAT for final diagnosis, blocking delay, discharge approval - you already have final-diagnosis-delay-report, blocking-delay-report, admission-to-final-diagnosis-delay-report with WhatsApp alerts - AI can predict breach
+- Intelligent front-desk triage and pre-screening assistance for interns - help intern fill chief complaint, history quickly
+
+Phase 2 - Core Clinical Support (next 3-4 months):
+- Specialty-wise AI agents that parse ABDM consent records to build unified patient histories
+- Automated ICD-10 diagnostic coding recommendations based on doctor consultation notes and lab findings - from icd10-diagnosis-report
+- Clinical summarization - auto summarize radiology/pathology reports, flag vital abnormalities outside normal range
+
+Phase 3 - Advanced Automation (later):
+- Predictive bed occupancy and discharge forecasting - using department-wise-beds-occupancy, admission-summary
+- Automated preliminary clinical audit drafts for mortality and death reviews - for in-patient-death-report and death register
+
+Quick win first, then clinical.
+
+4. Patient History Building & AI Agents
+---------------------------------------
+Utilizing multi-agent orchestration like LangGraph or CrewAI.
+
+How it will work: Agent fetches historical FHIR records via ABDM gateway (after consent), parses past hospital visits, lab results, discharge summaries into clean chronological timeline linked to UHID.
+
+Specialty-wise agents:
+- Cardiology agent - looks for chest pain, breathlessness, BP medicine, family heart disease, ECG/Echo
+- Ortho agent - injury history, X-ray findings
+- OBGYN/ANC agent - LMP, EDD, G/P/A/L, risk level, GDM history - from high-risk-anc-report schema
+- General Medicine agent - orchestrator decides which specialty to call based on department
+
+Each agent outputs structured JSON + summary + missing fields (e.g., allergy not asked).
+
+Maintain longitudinal history in PostgreSQL + vector embeddings so doctor can search semantically.
+
+5. Clinical AI & Discharge/Death Review
+---------------------------------------
+Clinical AI Support:
+- Radiology - summarize complex radiology reports (X-ray date wise, CT, MRI date wise, USG date wise) - AI flags abnormal, but final report doctor only
+- Pathology - summarize lab date wise details, flag critical values like potassium high
+- Vitals flag - if BP, SpO2 outside normal range alert
+- Suggest provisional differential diagnosis - only suggestion, not final diagnosis
+
+Discharge & Death Review:
+AI workflow inspects entire inpatient journey - nursing notes, treatment charts, test results, billing ledgers - to flag missing documentation, unbilled items, or clinical discrepancies before it goes to Blocking Manager and Front Desk.
+
+For death review - builds timeline of vitals deterioration, lab critical ignored, Gate Entry to Admission time, checks cause of death vs ICD-10 match. Generates draft audit.
+
+6. Technical Architecture, Models & Infrastructure
+--------------------------------------------------
+Backend Framework: FastAPI Python for async high-throughput APIs - better for AI.
+
+Database & Vector Store: PostgreSQL for relational data + JSONB + TimescaleDB for time series delay reports. For vector embeddings for semantic search over clinical guidelines and patient histories - Pinecone or FAISS or pgvector - I prefer pgvector initially to keep one DB, later Qdrant if scale.
+
+Model Strategy: Hybrid deployment - privacy-compliant open-weights local models (fine-tuned Qwen or Llama models on secure private hardware) for sensitive clinical text processing - because patient data cannot go out. Backed by enterprise APIs (like GPT-4o) for complex reasoning tasks where needed.
+
+Hardware & Scaling:
+- High-availability PostgreSQL clusters (primary + replica)
+- Redis for caching and session queues
+- Dedicated GPU worker nodes - NVIDIA L4 or A10G for local embedding generation and real-time inference. For 70B model need 80GB VRAM - so 2x A100 40GB or 1x L40S 48GB with quantization.
+
+APIs - keep old report API Urls same (patient-details-reports etc), new /api/v2/ai/* for AI features - /ai/summarize-history, /ai/discharge-draft, /ai/vitals-alert, /ai/abdm-summary.
+
+7. Server/Infrastructure Requirements
+-------------------------------------
+For 1 hospital 300 beds, 800 OPD/day, 200 IPD admit, 5000 lab tests:
+
+POC (dev): App server 2x 8 vCPU 32GB, DB 8 vCPU 32GB 500GB NVMe, AI 1x L40S 48GB, Storage 2TB S3
+
+Production 1 hospital: App 3x 16 vCPU 64GB K8s, DB Primary 16 vCPU 64GB 1TB NVMe + replica, AI 2x A100 40GB, Storage 10TB S3 + 2TB NVMe for PACS cache
+
+Scale 5 hospitals: K8s 5-15 nodes, DB Patroni cluster 3 nodes 32 vCPU 128GB 5TB, AI 4x H100 80GB or 8x L40S, Storage 50TB
+
+Scaling via Kubernetes auto scaler, read replicas for reports, S3 lifecycle for DICOM.
+
+Prefer on-prem in India for ABDM data residency or Mumbai region if cloud.
+
+8. Security & Human Validation
+------------------------------
+Security & Compliance:
+- Strict RBAC - Front Desk sees billing only, Intern sees pre-screening, Doctor sees full clinical, Nurse sees ward, Blocking Manager sees discharge queue. AI outputs follow same.
+- End-to-end encryption - TLS 1.3, AES-256 at rest
+- Immutable audit logs for every ABDM consent request and record access
+
+Human-in-the-Loop Validation:
+- AI outputs strictly treated as advisory drafts. Mandatory clinician sign-off required before any AI-generated prescription, clinical summary, or diagnosis is finalized.
+- No autonomous diagnosis - final diagnosis, discharge, death cause only doctor can save with e-sign.
+- For critical - discharge summary + death review need doctor + Blocking Manager both approve.
+- Hallucination handling - RAG grounding with citations (visit_id, report_id), confidence score <0.6 amber warning, <0.4 red and needs mandatory review. Fallback to rule-based if LLM fails.
+
+9. Cost & Performance Optimization
+---------------------------------
+- Semantic caching for frequent queries - Redis cache report results 15 min, FHIR bundle till consent expires
+- Prompt compression - extractive summary first 10k to 2k tokens then LLM abstractive
+- Model quantization AWQ/GPTQ - 70B 4-bit needs 40GB VRAM instead of 140GB
+- Structured JSON output to reduce token waste
+- Use small models (ClinicalBERT) for classification like ICD-10 - 10ms no token cost. Use big models only 20% cases like discharge draft
+- Batch inference nightly for delay predictions, bed occupancy forecasts - not real-time LLM
+
+Cost estimate: Self-hosted ~$5/day vs API $40/day for 2M tokens (800 OPD). For POC use API, for production self-host to save 80%.
+
+Latency targets: P0 features <2 sec, discharge draft async 20 sec with notification, radiology triage <30 sec.
+
+10. Implementation Roadmap - Assessment to Scale
+-----------------------------------------------
+Phase 1 - Assessment & API Mapping (Week 1-4):
+Audit existing DB schemas, legacy controllers, report definitions, map all 97 APIs, data volume.
+
+Phase 2 - POC & Vector Setup (Week 5-12):
+Establish Python/PostgreSQL skeleton, setup vector DB (pgvector), migrate Patient + Visit + ABDM service, replicate 10 critical reports. Dual write.
+
+Phase 3 - Incremental Migration & AI Integration (Week 13-20):
+Rebuild core reporting and OPD/IPD modules while embedding Phase 1 AI features - document extraction, delay auditing, triage assist.
+
+Phase 4 - Pilot & Security Hardening (Week 21-32):
+Deploy in staging hospital ward (one department first like General Medicine), conduct security audits, validate doctor-in-the-loop workflows, train staff.
+
+Phase 5 - Production Scale-up (Week 33-52):
+Roll out full multi-ward support and advanced multi-agent workflows - bed occupancy prediction, death review audit drafts.
+
+KPIs - reduce final diagnosis delay 30%, discharge approval TAT 40%, documentation time 50%.
+
+11. Team & Resource Requirements
+--------------------------------
+Development Team Needed:
+- Python/Backend Engineers (FastAPI, PostgreSQL) - 3 people (2 existing can upskill, 1 new)
+- AI/ML Engineers (RAG pipelines, agentic orchestration like LangGraph/CrewAI, fine-tuning Qwen/Llama) - 2 people new specialized
+- Frontend Developers (React modern dashboards) - 2 existing team
+- DevOps & Cloud Engineers (Docker, K8s, GPU server management) - 1 existing + support
+- QA Specialists (healthcare compliance & integration testing) - 2 (existing QA + 1 clinical SME)
+- Project Manager - 1 existing
+
+Existing team can handle frontend, basic report migration, QA, DevOps.
+
+Need specialized external for LLM Ops (vLLM), clinical NLP, radiology AI (MONAI).
+
+12. Required Support From Your Side
+-----------------------------------
+- Access to existing DB ER diagrams, legacy codebase documentation, API specifications, current infra details
+- Anonymized sample datasets for testing migration scripts and document parsers - 1000 OPD visits with Intern notes (Hindi-English mix), 500 IPD journeys with discharge summaries, 200 ANC cases including high-risk, 100 death cases, sample lab PDFs, DICOM samples 10 X-ray 5 CT 5 MRI
+- ABDM sandbox credentials for HIP/HIU testing, PACS/LIS access
+- Dev server with GPU 1x L40S 48GB for POC, S3 bucket
+- Dedicated clinical advisors and doctors for validation workshops and clinical accuracy sign-offs - 2 senior doctors 4 hrs/week, Blocking Manager for discharge flow, Lab head, Radiology head
+- Confirmation on data residency, patient consent wording for AI assist
+
+Overall - my thinking is start small with low risk high value, keep hospital running, keep human in loop, then scale.
+
+- Akshat Bhutra
